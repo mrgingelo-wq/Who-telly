@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#c8562a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Who Telly">
+<title>Who Telly</title>
+<style>
+:root{--orange:#c8562a;--orange-d:#9c3f1c;--cream:#efe2c4;--cream-d:#d8c7a0;--ink:#38241a;--walnut:#5e3b29;--walnut-d:#40271b;--glow:#a8f0b4;--glass:#141613}
+*{box-sizing:border-box}
+html{background:var(--orange);-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100dvh;color:var(--ink);font:16px/1.45 "Gill Sans","Gill Sans MT","Trebuchet MS",system-ui,sans-serif;
+ padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));display:grid;place-items:center}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+:focus-visible{outline:3px solid #14606b;outline-offset:3px}
+[hidden]{display:none!important}
+.set{width:min(100%,1040px);background:var(--cream);border-radius:28px;padding:16px;box-shadow:inset 0 0 0 2px #fff6,0 6px 0 var(--orange-d)}
+.bezel{background:var(--cream-d);border-radius:26px;padding:16px;box-shadow:inset 0 3px 10px #38241a59}
+.tube{position:relative;aspect-ratio:4/3;background:var(--glass);border-radius:22px;overflow:hidden;isolation:isolate}
+video,#noise{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#noise{object-fit:fill;image-rendering:pixelated;opacity:0;pointer-events:none}
+.busy #noise{opacity:1}
+.off video{visibility:hidden}
+.crt::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;
+ background:repeating-linear-gradient(0deg,#0000 0 2px,#0003 2px 3px),radial-gradient(ellipse at center,#0000 62%,#0008 100%)}
+.tap{position:absolute;inset:0;z-index:3;background:none;border:0;width:100%;border-radius:inherit}
+.osd{position:absolute;z-index:4;left:16px;right:16px;top:12px;color:var(--glow);font:700 20px/1.3 ui-monospace,Menlo,Consolas,monospace;text-shadow:0 1px 3px #000,0 0 2px #000;pointer-events:none;display:flex;justify-content:space-between;gap:12px;opacity:0;transition:opacity .4s}
+.osd.on{opacity:1}
+.osd span:first-child{min-width:0;overflow-wrap:anywhere}
+.osd span:last-child{flex:none}
+.card{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:10px;text-align:center;padding:10px 12px;color:#f3ead4;background:#141613;overflow:auto}
+.card p{margin:0;max-width:34ch}
+.card strong{font-size:20px;line-height:1.25}
+.btn{min-height:44px;padding:8px 18px;border-radius:12px;border:0;background:var(--walnut);color:#fbf3df;font-weight:700}
+.btn:hover{background:var(--walnut-d)}
+.btn.light{background:var(--cream-d);color:var(--ink)}
+.card .btn{background:var(--orange);color:#fff}.card .btn.alt{background:#4a4b43}a.btn{display:inline-flex;align-items:center;text-decoration:none}.now a{color:#7c3014;font-weight:700;display:inline-block;padding:10px 0}.btn:disabled{opacity:.45;cursor:default}
+.now{padding:14px 6px 4px;min-height:92px}
+.now h1{font-size:21px;line-height:1.25;margin:0;text-wrap:balance;overflow-wrap:anywhere}
+.now p{margin:3px 0 0;color:#694d3c}
+.panel{display:grid;justify-items:center;gap:14px}
+.dial{position:relative;width:264px;height:264px}
+.knob{position:absolute;inset:62px;border-radius:50%;background:var(--walnut);box-shadow:0 5px 0 var(--walnut-d),inset 0 0 0 7px #0002;transform:rotate(var(--a,0deg));transition:transform .25s}
+.knob::after{content:"";position:absolute;left:50%;top:9px;width:6px;height:34px;margin-left:-3px;border-radius:3px;background:var(--cream)}
+.dial button{position:absolute;width:46px;height:46px;margin:-23px;border-radius:50%;border:0;background:none;font-weight:700;font-size:20px}
+.dial button:hover{background:#38241a1c}
+.dial button[aria-checked=true]{background:var(--orange);color:#fff}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%;max-width:420px}
+.keys .btn{padding:8px 4px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.pick .btn{padding:8px 14px}.pick{gap:6px}
+@media(max-width:430px){html:not(.full) .card:has(.pick) p{font-size:14px;line-height:1.35}}
+@media(max-width:350px){html:not(.full) .card:has(.pick) p{display:none}.pick .btn{padding:6px 9px;font-size:15px}.card strong{font-size:18px}}
+#yt{position:absolute;inset:0;display:none;background:#000}#yt iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.yt #yt{display:block}.yt video,.yt .tap,.yt .osd,.yt.crt::after{display:none}
+.full .yt #yt{bottom:calc(68px + env(safe-area-inset-bottom))}.full .yt .fsbar{display:flex;background:#141613}
+.fsbar{position:absolute;z-index:6;left:0;right:0;bottom:0;display:none;gap:8px;justify-content:center;flex-wrap:wrap;padding:12px 12px max(12px,env(safe-area-inset-bottom));background:linear-gradient(#0000,#000c)}
+.full .tube{position:fixed;inset:0;z-index:50;aspect-ratio:auto;border-radius:0}
+.full .controls-on .fsbar{display:flex}
+.full{overflow:hidden}
+.full .osd{left:max(20px,env(safe-area-inset-left));right:max(20px,env(safe-area-inset-right));top:max(16px,env(safe-area-inset-top));font-size:24px}
+dialog{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:22px;background:#f8f0dc;color:var(--ink);padding:20px;overflow:auto}
+dialog::backdrop{background:#2a1509b3}
+dialog h2{margin:0 0 4px;font-size:22px}
+dialog h3{margin:22px 0 4px;font-size:17px}
+dialog p{margin:0 0 8px;color:#5d4435}
+label{display:block;font-weight:700;margin:12px 0 4px}
+input[type=url],input[type=text],select{width:100%;min-height:46px;border:2px solid #a08a69;border-radius:10px;background:#fff;padding:8px 10px;font-size:16px}
+.check{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:400;margin:6px 0 0}
+.check input{width:22px;height:22px;accent-color:var(--orange-d);flex:none}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center;gap:8px}summary::before{content:"+";font-size:20px;width:14px}details[open] summary::before{content:"−"}
+ol{margin:0 0 8px;padding-left:22px;color:#5d4435}ol li{margin:6px 0}code{font:14px ui-monospace,Menlo,Consolas,monospace;background:#e9dcbd;padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.msg{min-height:1.45em;margin-top:8px!important;font-weight:700;color:var(--ink)!important}
+@media(min-width:760px){
+ .set{display:grid;grid-template-columns:minmax(0,1fr) 288px;gap:4px 22px;padding:24px}
+ .bezel{padding:22px}.now{grid-column:1;padding-bottom:0}
+ .panel{grid-column:2;grid-row:1/3;align-content:center}
+ .keys{grid-template-columns:1fr 1fr}
+ .bezel{align-self:start}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main class="set">
+ <div class="bezel">
+  <div class="tube off crt" id="tube">
+   <video id="v" playsinline webkit-playsinline preload="auto"></video>
+   <div id="yt"><div id="ytp"></div></div>
+   <canvas id="noise" width="160" height="120" aria-hidden="true"></canvas>
+   <button class="tap" id="tap" aria-label="Pause or play"></button>
+   <div class="osd" id="osd"><span id="osdText"></span><span id="osdCh"></span></div>
+   <div class="card" id="card"></div>
+   <div class="fsbar">
+    <button class="btn" data-do="chDown">Ch −</button><button class="btn" data-do="chUp">Ch +</button>
+    <button class="btn" data-do="next">Next</button><button class="btn" data-do="full">Exit full screen</button>
+   </div>
+  </div>
+ </div>
+ <section class="now" aria-live="polite"><h1 id="title">Who Telly</h1><p id="sub">Switched off</p><a id="browse" href="https://www.bbc.co.uk/iplayer/episodes/p0ggwr8l/doctor-who-19631996" target="_blank" rel="noopener" hidden>Not there? Browse Classic Who</a></section>
+ <section class="panel" aria-label="Controls">
+  <div class="dial" id="dial" role="radiogroup" aria-label="Channel"><div class="knob" aria-hidden="true"></div></div>
+  <div class="keys">
+   <button class="btn" data-do="back">Back</button><button class="btn" data-do="pause" id="pauseBtn">On</button>
+   <button class="btn" data-do="next">Next</button><button class="btn" data-do="mute" id="muteBtn">Mute</button>
+   <button class="btn light" style="grid-column:span 2" data-do="full">Full screen</button>
+   <button class="btn light" style="grid-column:span 2" data-do="settings">Set up</button>
+  </div>
+ </section>
+</main>
+
+<dialog id="dlg" aria-labelledby="dlgT">
+ <h2 id="dlgT">Set up your telly</h2>
+ <p>This app has no videos of its own. Choose where yours come from.</p>
+ <h3>YouTube (outside the UK)</h3>
+ <p>Plays full stories from the BBC's official Doctor Who: Classic channel, one after another. YouTube may show adverts, and doesn't show these videos in the UK.</p>
+ <div class="row"><button class="btn" id="ytuse">Use YouTube</button><button class="btn light" id="ytmore">Look for more stories</button></div>
+ <p class="msg" id="ytmsg" role="status"></p>
+ <h3>BBC iPlayer (UK only)</h3>
+ <p>Turn the dial to a Doctor and it picks a story. One tap finds it on iPlayer, where you press play. You need a TV licence and a BBC account.</p>
+ <div class="row"><button class="btn" id="ipuse">Use iPlayer</button></div>
+ <p class="msg" id="ipmsg" role="status"></p>
+ <h3>Google Drive</h3>
+ <p>Plays videos from a folder in your own Drive. Keep the folder private. File names with a season and episode, like S12E01, land on the right Doctor's channel.</p>
+ <details id="how"><summary>First time? Get a client ID</summary>
+  <ol>
+   <li>On a computer, open <code>console.cloud.google.com</code> and create a project.</li>
+   <li>Search for <strong>Google Drive API</strong> and enable it.</li>
+   <li>Open <strong>Google Auth Platform</strong> and press Get started. Pick <strong>External</strong> as the audience.</li>
+   <li>Under <strong>Audience</strong>, add your own Google address as a test user.</li>
+   <li>Under <strong>Clients</strong>, create a <strong>Web application</strong> client. Add this as an authorised JavaScript origin: <code id="origin"></code></li>
+   <li>Copy the client ID and paste it below. You don't need the client secret, so never paste that here.</li>
+  </ol></details>
+ <label for="gid">Client ID</label>
+ <input type="text" id="gid" placeholder="…apps.googleusercontent.com" autocomplete="off" autocapitalize="off" spellcheck="false">
+ <label for="gfolder">Folder link</label>
+ <input type="url" id="gfolder" placeholder="https://drive.google.com/drive/folders/…" autocomplete="off">
+ <div class="row"><button class="btn" id="gsave">Connect Google Drive</button><button class="btn light" id="gout" hidden>Disconnect</button></div>
+ <p class="msg" id="gmsg" role="status"></p>
+ <h3>Stremio addon</h3>
+ <label for="url">Addon link</label>
+ <input type="url" id="url" placeholder="https://…/manifest.json" autocomplete="off" autocapitalize="off" spellcheck="false">
+ <p style="margin-top:6px">It must give direct video links. Torrents and links to other websites won't play. The link is saved only in this browser.</p>
+ <div class="row"><button class="btn" id="save">Use this addon</button></div>
+ <h3>Videos on this device</h3>
+ <p>File names with a season and episode, like S12E01, land on the right Doctor's channel. You'll need to choose them again each time you open the app.</p>
+ <div class="row"><button class="btn" id="pick">Choose videos</button><button class="btn" id="pickDir">Choose a folder</button></div>
+ <input type="file" id="files" accept="video/*,.mkv,.m4v" multiple hidden><input type="file" id="dir" webkitdirectory hidden>
+ <p class="msg" id="msg" role="status"></p>
+ <h3>How it plays</h3>
+ <label for="mode">Order</label>
+ <select id="mode"><option value="stories">Random stories, parts in order</option><option value="order">In order from the first story</option><option value="shuffle">Random episodes (your own videos)</option></select>
+ <label class="check"><input type="checkbox" id="crt"> Old-screen lines and shading</label>
+ <div class="row"><button class="btn light" id="close">Close</button></div>
+</dialog>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id), v=$("v"), tube=$("tube");
+const SERIES="tt0056751", LIST="https://v3-cinemeta.strem.io/meta/series/"+SERIES+".json";
+const HLS_SRC="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js";
+const CHANNELS=[
+ ["All Doctors","1963–1989"],["First Doctor","William Hartnell"],["Second Doctor","Patrick Troughton"],["Third Doctor","Jon Pertwee"],
+ ["Fourth Doctor","Tom Baker"],["Fifth Doctor","Peter Davison"],["Sixth Doctor","Colin Baker"],["Seventh Doctor","Sylvester McCoy"]];
+
+/* ---- BBC iPlayer: stories it carries, by season. Name|parts|note (a = some or all animated, p = some episodes lost) ---- */
+const IP_ALL="https://www.bbc.co.uk/iplayer/episodes/p0ggwr8l/doctor-who-19631996";
+const ipLink=t=>"https://www.bbc.co.uk/iplayer/search?q="+encodeURIComponent("doctor who "+t.toLowerCase());
+const IP=[
+"The Daleks|7,The Edge of Destruction|2,The Keys of Marinus|6,The Aztecs|4,The Sensorites|6,The Reign of Terror|6|a",
+"Planet of Giants|3,The Dalek Invasion of Earth|6,The Rescue|2,The Romans|4,The Web Planet|6,The Crusade|4|p,The Space Museum|4,The Chase|6,The Time Meddler|4",
+"Galaxy 4|4|a,The Daleks' Master Plan|12|p,The Ark|4,The Celestial Toymaker|4|a,The Gunfighters|4,The Savages|4|a,The War Machines|4",
+"The Tenth Planet|4|a,The Power of the Daleks|6|a,The Underwater Menace|4|a,The Moonbase|4|a,The Macra Terror|4|a,The Faceless Ones|6|a,The Evil of the Daleks|7|a",
+"The Tomb of the Cybermen|4,The Abominable Snowmen|6|a,The Ice Warriors|6|a,The Enemy of the World|6,The Web of Fear|6|a,Fury from the Deep|6|a,The Wheel in Space|6|p",
+"The Dominators|5,The Mind Robber|5,The Invasion|8|a,The Krotons|4,The Seeds of Death|6,The Space Pirates|6|p,The War Games|10",
+"Spearhead from Space|4,The Silurians|7,The Ambassadors of Death|7,Inferno|7",
+"Terror of the Autons|4,The Mind of Evil|6,The Claws of Axos|4,Colony in Space|6,The Daemons|5",
+"Day of the Daleks|4,The Curse of Peladon|4,The Sea Devils|6,The Mutants|6,The Time Monster|6",
+"The Three Doctors|4,Carnival of Monsters|4,Frontier in Space|6,Planet of the Daleks|6,The Green Death|6",
+"The Time Warrior|4,Invasion of the Dinosaurs|6,Death to the Daleks|4,The Monster of Peladon|6,Planet of the Spiders|6",
+"Robot|4,The Ark in Space|4,The Sontaran Experiment|2,Genesis of the Daleks|6,Revenge of the Cybermen|4",
+"Planet of Evil|4,Pyramids of Mars|4,The Android Invasion|4,The Brain of Morbius|4",
+"The Masque of Mandragora|4,The Hand of Fear|4,The Deadly Assassin|4,The Face of Evil|4,The Robots of Death|4,The Talons of Weng-Chiang|6",
+"Horror of Fang Rock|4,The Invisible Enemy|4,Image of the Fendahl|4,The Sun Makers|4,Underworld|4,The Invasion of Time|6",
+"The Ribos Operation|4,The Pirate Planet|4,The Stones of Blood|4,The Androids of Tara|4,The Power of Kroll|4,The Armageddon Factor|6",
+"Destiny of the Daleks|4,City of Death|4,The Creature from the Pit|4,Nightmare of Eden|4,The Horns of Nimon|4,Shada||a",
+"The Leisure Hive|4,Meglos|4,Full Circle|4,State of Decay|4,Warriors' Gate|4,The Keeper of Traken|4,Logopolis|4",
+"Castrovalva|4,Four to Doomsday|4,Kinda|4,The Visitation|4,Black Orchid|2,Earthshock|4,Time-Flight|4",
+"Arc of Infinity|4,Snakedance|4,Mawdryn Undead|4,Terminus|4,Enlightenment|4,The King's Demons|2,The Five Doctors|1",
+"Warriors of the Deep|4,The Awakening|2,Frontios|4,Resurrection of the Daleks|,Planet of Fire|4,The Caves of Androzani|4,The Twin Dilemma|4",
+"Attack of the Cybermen|2,Vengeance on Varos|2,The Mark of the Rani|2,The Two Doctors|3,Timelash|2,Revelation of the Daleks|2",
+"The Trial of a Time Lord|14",
+"Time and the Rani|4,Paradise Towers|4,Delta and the Bannermen|3,Dragonfire|3",
+"Remembrance of the Daleks|4,The Happiness Patrol|3,Silver Nemesis|3,The Greatest Show in the Galaxy|4",
+"Battlefield|4,Ghost Light|3,The Curse of Fenric|4,Survival|3"];
+const ipStories=IP.flatMap((row,n)=>row.split(",").map(x=>{
+ const [t,parts,note]=x.split("|"), s=n+1;
+ const d=s<4||t==="The Tenth Planet"?1:s<7?2:s<12?3:s<19?4:s<21||(s===21&&t!=="The Twin Dilemma")?5:s<24?6:7;
+ return{t,s,e:0,d,parts:+parts||0,note:note||"",id:"ip"}}));
+ipStories.push({t:"The TV Movie",q:"1996 film",s:0,e:0,d:8,parts:1,note:"",id:"ip"});
+
+/* ---- saved settings ---- */
+const KEY="whotelly.";
+const load=(k,d)=>{try{const x=localStorage.getItem(KEY+k);return x==null?d:JSON.parse(x)}catch{return d}};
+const store=(k,x)=>{try{localStorage.setItem(KEY+k,JSON.stringify(x))}catch{}};
+const S={addon:load("addon",""),mode:load("mode","stories"),crt:load("crt",true),ch:load("ch",0),place:load("place",{}),drive:load("drive",null)};
+let source=load("src",S.addon?"addon":""), episodes=[], localEps=[], on=false, token=0, current=null, hls=null, misses=0;
+
+/* ---- episode list ---- */
+async function getJSON(url,ms=20000){
+ const c=new AbortController(), t=setTimeout(()=>c.abort(),ms);
+ try{const r=await fetch(url,{signal:c.signal});if(!r.ok)throw Error("HTTP "+r.status);return await r.json()}finally{clearTimeout(t)}
+}
+async function getEpisodes(){
+ const saved=load("list",null);
+ if(saved&&saved.eps.length&&Date.now()-saved.at<14*864e5)return saved.eps;
+ try{
+  const j=await getJSON(LIST);
+  const eps=(j.meta&&j.meta.videos||[]).map(x=>({s:+x.season,e:+(x.episode??x.number),t:String(x.name||x.title||"").trim(),id:String(x.id||""),y:String(x.released||x.firstAired||"").slice(0,4)}))
+   .filter(x=>x.s>=1&&x.s<=26&&x.e>=1).sort((a,b)=>a.s-b.s||a.e-b.e);
+  if(!eps.length)throw Error("empty list");
+  store("list",{at:Date.now(),eps});return eps;
+ }catch(err){if(saved&&saved.eps.length)return saved.eps;throw err}
+}
+/* Two Doctors change over in the middle of a season: 4 (after The Tenth Planet) and 21 (the last story's four parts) */
+function doctor(ep,last21){
+ const {s,e}=ep;if(!s)return 0;
+ if(s<4||(s===4&&e<=8))return 1; if(s<=6)return 2; if(s<=11)return 3; if(s<=18)return 4;
+ if(s<21||(s===21&&e<=last21-4))return 5; if(s<=23)return 6; return 7;
+}
+function channelEps(ch){
+ if(source==="youtube")return ytVideos(ch);
+ if(source==="iplayer")return ch?ipStories.filter(x=>x.d===ch):ipStories;
+ const all=source==="addon"?episodes:localEps;
+ if(!ch)return all;
+ const last=Math.max(24,...episodes.filter(x=>x.s===21).map(x=>x.e));
+ return all.filter(x=>doctor(x,last)===ch);
+}
+/* "The Ark in Space: Part Two" and "The Ark in Space (2)" both belong to "The Ark in Space" */
+const storyName=t=>t.replace(/[\s:,\-–(]*\b(?:part|episode|pt\.?|ep\.?)\s*(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen)\b\)?\s*$/i,"").replace(/\s*\(\d+\)\s*$/,"").trim().toLowerCase();
+function stories(list){
+ const out=[];let prev=null;
+ for(const x of list){const n=storyName(x.t);
+  if(prev&&n&&n===prev.n&&x.s===prev.s)out[out.length-1].push(x);else out.push([x]);
+  prev={n,s:x.s}}
+ return out;
+}
+function shuffled(a,seed){
+ a=a.slice();const rnd=()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+ for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a;
+}
+const newSeed=()=>Math.floor(Math.random()*2**31);
+function place(ch){
+ const k=source+"."+S.mode+"."+ch;
+ return S.place[k]||(S.place[k]={seed:newSeed(),i:0,at:0});
+}
+function queue(ch){
+ const list=channelEps(ch), p=place(ch);
+ const q=S.mode==="order"?list:S.mode==="shuffle"||source==="youtube"?shuffled(list,p.seed):shuffled(stories(list),p.seed).flat();
+ if(p.i>=q.length)p.i=0;
+ return q;
+}
+
+/* ---- YouTube: the BBC's official "Doctor Who: Classic" channel ---- */
+const YT_CH="DkpWp8ZYj__duSeTyEEKcQ", YT_HOME="https://www.youtube.com/@ClassicDoctorWho", YT_LISTS=["UULF"+YT_CH,"UU"+YT_CH];
+/* Full stories on that channel, so it can start at once. Set up has a button that looks for more. */
+const YT_VIDS=`XVoqAqXuEqM The Daleks
+NNSBp1IncE4 The Edge of Destruction
+3sqUck6go88 The Keys of Marinus
+JZKID-Dl94A The Aztecs
+BomsB958zwM The Dalek Invasion of Earth
+s8YGrUHhz0o The Rescue
+YEmqpXfDbaA The Romans
+bxXOfXOnMYA The Chase
+0H0xdnXzoJ8 The Time Meddler
+vzH8pTNU9BU The Ark
+SXAN45xt14o The Celestial Toymaker
+ovSHAcu7g4A The Faceless Ones
+UzLHntXZs4g The Evil of the Daleks
+KE6zyUOrdqE The Tomb of the Cybermen
+c4H7f-uI5e0 The Abominable Snowmen
+IcI_7Wzuz7Y The Web of Fear
+mqB-XYzXA4g Fury from the Deep
+Ek8HHUMDUSQ The Mind Robber
+Q59CT8RnMDo The Invasion
+vl4AhreEywo The Krotons
+-LWHh1D_5fY The Seeds of Death
+gtb6K2ZVlH0 The War Games
+_lyrIxOGhVc The Silurians
+hvdkpiHObak The Ambassadors of Death
+o1GvKLllyYE Inferno
+wY8t3L8UbfU The Daemons
+fguqXccwrWU The Curse of Peladon
+RzBXcb4ihFk The Sea Devils
+hh7vsYKmS8w The Mutants
+J2vwYwW9VeY Carnival of Monsters
+OOqUNoPQdfE Invasion of the Dinosaurs
+V_1Eo8T81vw Season 7
+Tib9ycP-xzI Season 9
+MABfg30Wvec The Sontaran Experiment
+NQ5SjpZdW8I The Seeds of Doom
+bkaUH1b3m4E The Masque of Mandragora
+bTqXk08EXLY Horror of Fang Rock
+2tjNXbciCk0 Season 15
+O6J6xYB030s The Ribos Operation
+bb2wAVF_yz0 The Power of Kroll
+lxbYTWWEsJA Destiny of the Daleks
+f99Wth0h1J4 Season 17
+6kWFPq5PQ7s Meglos
+AGs8ZUDxdXU Full Circle
+RJ846VzsQ_4 Warriors' Gate
+4caK2lvHHFM The Keeper of Traken
+AZ-i3RPfgQE Earthshock
+9FCoVpEYvzo Arc of Infinity
+Eo4X1VIHMiI Mawdryn Undead
+4d35a9ETmCI Terminus
+kGsf7rDA7s4 The King's Demons
+Vuq95DAgjic Warriors of the Deep
+Oa094KK54CY Frontios
+XRk6czmHV_o Resurrection of the Daleks
+ptiPjbbQGVo The Caves of Androzani
+Y3usLDZQx2Q Attack of the Cybermen
+sQd0Ma5sgso Vengeance on Varos
+mBnLLoMsJzw The Mark of the Rani
+cBoBz37HY5Q The Two Doctors
+V7clET7ecaI Timelash
+hnLa7oa-Co4 Revelation of the Daleks
+tbNQZgSjhbA The Trial of a Time Lord
+gC9WVYzYa1Q Season 22
+QWwdVZjANyI Paradise Towers
+Ps5ZZMpKvV0 Delta and the Bannermen
+Q2ERfTY1SKc Dragonfire
+jU85oIE4PXw Remembrance of the Daleks
+IVM7rFZPdz4 The Happiness Patrol
+4xeHkdrjD20 Silver Nemesis
+DyA9Lr5WELo Season 25
+q18AgdHD_V4 Battlefield
+YMqGDt5SBPg Ghost Light
+GkmMziOMKRM The Curse of Fenric`.split("\n").map(x=>[x.slice(0,11),x.slice(12)]);
+const Y={p:null,making:null,ids:[...new Set([...YT_VIDS.map(x=>x[0]),...(load("ytList",null)?.ids||[])])],titles:{...load("ytTitles",{}),...Object.fromEntries(YT_VIDS)},bad:load("ytBad",{}),reading:null,wait:null,id:"",mine:0};
+const flat=t=>" "+t.toLowerCase().replace(/æ/g,"ae").replace(/['’]/g,"").replace(/[^a-z0-9]+/g," ").trim()+" ";
+const extra=[["An Unearthly Child",1,1],["Marco Polo",1,1],["Mission to the Unknown",3,1],["The Myth Makers",3,1],["The Massacre",3,1],["The Smugglers",4,1],["The Highlanders",4,2],["Terror of the Zygons",13,4],["The Seeds of Doom",13,4],
+ ["The Mysterious Planet",23,6],["Mindwarp",23,6],["Terror of the Vervoids",23,6],["The Ultimate Foe",23,6]];
+const known=[...ipStories.filter(x=>x.s).map((x,i)=>({n:flat(x.t),t:x.t,s:x.s,d:x.d,o:x.s*1000+i+1})),...extra.map(([t,s,d])=>({n:flat(t),t,s,d,o:s*1000}))]
+ .map(x=>({...x,n:x.n.replace(/^ the /," ")})).sort((a,b)=>b.n.length-a.n.length);
+const NTH=["","first","second","third","fourth","fifth","sixth","seventh"];
+/* Works out the Doctor and the order from a video's title */
+function place_(title){
+ const f=flat(title), k=known.find(x=>f.includes(x.n));if(k)return k;
+ const m=f.match(/ season (\d{1,2}) /);
+ if(m&&+m[1]>=1&&+m[1]<=26){const s=+m[1];return{t:"",s,d:s<4?1:s<7?2:s<12?3:s<19?4:s<22?5:s<24?6:7,o:s*1000+999}}
+ const d=NTH.findIndex((w,i)=>i&&f.includes(` ${w} doctor `));return d>0?{t:"",s:0,d,o:d*4000}:null;
+}
+function ytPlayer(){
+ return Y.making||(Y.making=new Promise((ok,no)=>{
+  tube.classList.add("yt");
+  const bad=()=>{Y.making=null;no(Error(location.protocol!=="https:"||window.top!==window?"YouTube only plays from a web address. Open Who Telly from its github.io page in Safari or Chrome.":"YouTube's player didn't load. Turn off any ad blocker, then reload the page."))}, t=setTimeout(bad,20000);
+  const make=()=>{Y.p=new YT.Player("ytp",{width:"100%",height:"100%",playerVars:{playsinline:1,rel:0,origin:location.origin},events:{
+   onReady:()=>{clearTimeout(t);ok(Y.p)},onStateChange:e=>ytState(e.data),onError:e=>ytError(e.data),onAutoplayBlocked:()=>{static_(false);$("sub").textContent="Tap the picture to play"}}})};
+  if(window.YT?.Player)return make();
+  window.onYouTubeIframeAPIReady=make;
+  const x=document.createElement("script");x.src="https://www.youtube.com/iframe_api";x.onerror=()=>{clearTimeout(t);x.remove();bad()};document.head.append(x);
+ }));
+}
+/* Asks the player for the channel's uploads. It can report an error for the first video yet still have the list, so keep looking */
+async function ytMore(){
+ await ytPlayer();
+ for(const list of YT_LISTS){
+  Y.wait=true;Y.p.cuePlaylist({listType:"playlist",list});
+  let ids=[];
+  for(let i=0;i<40&&!ids.length;i++){await new Promise(ok=>setTimeout(ok,250));let l=null;try{l=Y.p.getPlaylist()}catch{}if(Array.isArray(l))ids=l.slice()}
+  Y.wait=null;
+  if(ids.length){
+   const before=Y.ids.length;Y.ids=[...new Set([...Y.ids,...ids])];store("ytList",{at:Date.now(),ids});await ytTitles();return Y.ids.length-before}
+ }
+ return -1;
+}
+async function ytTitle(id){
+ const page=encodeURIComponent("https://www.youtube.com/watch?v="+id);
+ for(const u of["https://www.youtube.com/oembed?format=json&url="+page,"https://noembed.com/embed?url="+page])
+  try{const j=await getJSON(u,8000);if(j.title)return String(j.title)}catch{}
+ return "";
+}
+function ytTitles(){
+ return Y.reading||(Y.reading=(async()=>{
+  const todo=Y.ids.filter(id=>!Y.titles[id]);let fails=0;
+  await Promise.all(Array.from({length:6},async()=>{while(todo.length&&fails<12){const id=todo.shift(),t=await ytTitle(id);if(t)Y.titles[id]=t;else fails++}}));
+  store("ytTitles",Y.titles);
+ })().finally(()=>{Y.reading=null}));
+}
+function ytVideos(ch){
+ const week=Date.now()-7*864e5, out=[];
+ Y.ids.forEach((id,i)=>{
+  if(Y.bad[id]>week)return;
+  const title=Y.titles[id]||"", k=title&&place_(title);
+  if(/\b(trailer|teaser|clip|shorts?)\b/i.test(title)&&!/full/i.test(title))return;
+  if(ch&&(!k||k.d!==ch))return;
+  out.push({id,t:k&&k.t||title||"Doctor Who",s:k?k.s:0,e:0,d:k?k.d:0,o:k?k.o:1e6+i});
+ });
+ return out.sort((a,b)=>a.o-b.o);
+}
+const ytSkip=id=>{Y.bad[id]=Date.now();store("ytBad",Y.bad)};
+function ytState(n){
+ if(Y.wait)return;
+ if(source!=="youtube"||!on||!Y.id||Y.mine!==token)return;
+ buttons();
+ if(n===5||n===2||n===-1&&current)static_(false);
+ if(n===1){
+  static_(false);const long=Y.p.getDuration();
+  if(long>0&&long<1200&&!Y.p.getVideoData?.()?.isLive){ytSkip(Y.id);step(1,true);return}
+  misses=0;
+  const t=Y.p.getVideoData?.()?.title;
+  if(t&&!Y.titles[Y.id]){Y.titles[Y.id]=t;store("ytTitles",Y.titles)}
+  const k=place_(Y.titles[Y.id]||"");
+  info(k&&k.t||Y.titles[Y.id]||"Doctor Who",[k&&k.d?CHANNELS[k.d][0]:CHANNELS[S.ch][0],k&&k.s?"Season "+k.s:"","YouTube"].filter(Boolean).join(" · "));
+ }
+ if(n===0){misses=0;step(1)}
+}
+function ytError(code){
+ if(Y.wait)return;
+ if(source!=="youtube"||!on||!Y.id||Y.mine!==token)return;
+ const id=Y.id;
+ if(code===153){ytCard("YouTube can't tell where it's playing","Open Who Telly from its https:// address, not as a saved file.",id);return}
+ if(code!==5&&code!==2)ytSkip(id);
+ if(++misses>=5){misses=0;for(const k of Y.recent||[])delete Y.bad[k];store("ytBad",Y.bad);
+  ytCard("YouTube won't play these here",(code===101||code===150?"They're either blocked where you are or not allowed inside other apps. Try one on YouTube itself.":"Five videos in a row failed. Try again later.")+" (Code "+code+")",id);return}
+ Y.recent=[...(misses===1?[]:Y.recent||[]),id];step(1,true);
+}
+function ytCard(head,text,id){
+ token++;static_(false);current=null;info(head,"");card(head,text);
+ const a=document.createElement("a");a.className="btn";a.textContent="Open YouTube";a.href=id?"https://www.youtube.com/watch?v="+encodeURIComponent(id):YT_HOME;a.target="_blank";a.rel="noopener";$("card").append(a);
+}
+async function ytPlay(mine,ch,resume){
+ info("Tuning in…",CHANNELS[ch][0]);
+ try{await ytPlayer()}catch(e){if(mine===token)ytCard("No signal from YouTube",e.message);return}
+ if(mine!==token)return;
+ const q=queue(ch), p=place(ch);
+ if(!q.length){static_(false);info(CHANNELS[ch][0],"Nothing on this channel");card("Nothing on this channel","I couldn't find this Doctor's videos. Channel 0 plays everything.","Go to channel 0",()=>tune(0));return}
+ if(resume&&p.vid){const i=q.findIndex(x=>x.id===p.vid);if(i>=0)p.i=i}
+ const x=q[p.i], at=resume&&p.vid===x.id?p.at:0;
+ p.vid=x.id;p.at=at;save();
+ current=x;Y.id=x.id;Y.mine=mine;
+ info(x.t,CHANNELS[ch][0]);
+ Y.p.loadVideoById({videoId:x.id,startSeconds:at>5?at:0});
+ setTimeout(()=>{if(mine===token)static_(false)},3500);
+}
+const ytTime=()=>source==="youtube"&&current&&Y.p?.getCurrentTime?Y.p.getCurrentTime()||0:0;
+setInterval(()=>{if(source==="youtube"&&on)keep()},10000);
+
+/* ---- Google Drive ---- */
+const G={token:"",until:0,scope:"https://www.googleapis.com/auth/drive.readonly",script:null,sw:null};
+const signedIn=()=>!!G.token&&Date.now()<G.until;
+function loadGoogle(){
+ return G.script||(G.script=new Promise((ok,no)=>{const s=document.createElement("script");s.src="https://accounts.google.com/gsi/client";s.onload=ok;s.onerror=()=>{G.script=null;s.remove();no(Error("google"))};document.head.append(s)}));
+}
+/* Google only opens its sign-in window straight after a tap, so nothing may be awaited before this */
+function signIn(clientId){
+ return new Promise((ok,no)=>{
+  if(!window.google?.accounts?.oauth2){loadGoogle().catch(()=>{});no(Error("Google's sign-in is still loading. Try again in a moment."));return}
+  google.accounts.oauth2.initTokenClient({client_id:clientId,scope:G.scope,
+   callback:r=>{
+    if(r.error||!r.access_token)return no(Error("Google said no: "+(r.error_description||r.error||"no reason given")));
+    if(!google.accounts.oauth2.hasGrantedAllScopes(r,G.scope))return no(Error("Google Drive access wasn't ticked. Try again and allow it."));
+    G.token=r.access_token;G.until=Date.now()+(Number(r.expires_in)||3600)*1000-60000;ok()},
+   error_callback:e=>no(Error(e.type==="popup_closed"?"The Google window was closed before you signed in.":"Your browser blocked Google's sign-in window. Allow pop-ups for this page. If you opened it from your Home Screen, try your normal browser."))
+  }).requestAccessToken({prompt:""});
+ });
+}
+function driveWorker(){
+ return G.sw||(G.sw=(async()=>{
+  if(!("serviceWorker"in navigator))throw Error("This browser can't stream from Drive here. Open the page from its https:// address, not in a private window.");
+  try{await navigator.serviceWorker.register("sw.js")}catch{throw Error("The file sw.js is missing. Upload it beside index.html.")}
+  await navigator.serviceWorker.ready;
+  if(!navigator.serviceWorker.controller)await new Promise(ok=>{navigator.serviceWorker.addEventListener("controllerchange",ok,{once:true});setTimeout(ok,4000)});
+  if(!navigator.serviceWorker.controller)throw Error("Reload the page once, then connect again.");
+ })().catch(e=>{G.sw=null;throw e}));
+}
+if("serviceWorker"in navigator)navigator.serviceWorker.addEventListener("message",e=>{if(e.data?.need==="drive-token")e.ports[0].postMessage(signedIn()?G.token:"")});
+async function driveJSON(path){
+ const r=await fetch("https://www.googleapis.com/drive/v3/files"+path,{headers:{Authorization:"Bearer "+G.token}});
+ if(r.status===401)G.token="";
+ if(!r.ok){const j=await r.json().catch(()=>({})), why=j.error?.errors?.[0]?.reason||"";
+  throw Error(r.status===404?"Couldn't find that folder with this Google account.":/accessNotConfigured|SERVICE_DISABLED/.test(why)?"The Google Drive API isn't enabled for your project yet.":r.status===401?"Google signed you out. Try again.":"Google Drive returned an error ("+r.status+").")}
+ return r.json();
+}
+async function driveVideos(folder){
+ const out=[], seen=new Set([folder]), todo=[{id:folder,path:"",depth:0}];
+ while(todo.length){
+  const f=todo.shift();let page="";
+  do{
+   const q=new URLSearchParams({q:`'${f.id}' in parents and trashed = false`,fields:"nextPageToken,files(id,name,mimeType,size)",pageSize:"1000",supportsAllDrives:"true",includeItemsFromAllDrives:"true"});
+   if(page)q.set("pageToken",page);
+   const j=await driveJSON("?"+q);page=j.nextPageToken||"";
+   for(const x of j.files||[]){
+    if(x.mimeType==="application/vnd.google-apps.folder"){if(f.depth<4&&!seen.has(x.id)){seen.add(x.id);todo.push({id:x.id,path:f.path+x.name+"/",depth:f.depth+1})}}
+    else if(isVideo(x.name,x.mimeType))out.push({name:x.name,path:f.path,url:new URL("drive-video/"+x.id+"?size="+(x.size||0),location.href).href});
+   }
+  }while(page);
+ }
+ return out;
+}
+const folderId=raw=>{const t=raw.trim(), m=t.match(/\/folders\/([\w-]{10,})/)||t.match(/[?&]id=([\w-]{10,})/)||t.match(/^([\w-]{10,})$/);return m?m[1]:""};
+async function openDrive(){
+ await driveWorker();
+ const vids=await driveVideos(S.drive.folder);
+ if(!vids.length)throw Error("There are no videos in that folder.");
+ await loadLocal(vids);
+}
+function driveCard(head,text){
+ static_(false);info(CHANNELS[S.ch][0],"Waiting for Google");
+ card(head,text,"Sign in to Google",()=>{
+  const p=signIn(S.drive.client);card("Signing in…","Finish in the Google window.");
+  p.then(async()=>{if(!localEps.length||source!=="drive"||!localEps[0].drive)await openDrive();card();play(true)}).catch(e=>driveCard("Not signed in",e.message));
+ });
+}
+
+/* ---- finding a stream ---- */
+function addonBase(raw){
+ let u=raw.trim().replace(/^stremio:\/\//i,"https://");
+ if(!/^https?:\/\//i.test(u))u="https://"+u;
+ const x=new URL(u);
+ return x.origin+x.pathname.replace(/\/manifest\.json$/i,"").replace(/\/+$/,"")+"|"+x.search;
+}
+function addonURL(path){const [b,q]=S.addon.split("|");return b+path+(q||"")}
+const isWeb=u=>{try{return/^https?:$/.test(new URL(u).protocol)}catch{return false}};
+async function findStreams(ep){
+ if(ep.file)return{urls:[{url:ep.file}],other:0};
+ const id=ep.id.startsWith("tt")?ep.id:`${SERIES}:${ep.s}:${ep.e}`;
+ const j=await getJSON(addonURL("/stream/series/"+encodeURIComponent(id)+".json"),30000);
+ const all=Array.isArray(j.streams)?j.streams:[], hint=s=>s.behaviorHints||{};
+ const good=all.filter(s=>s&&typeof s.url==="string"&&isWeb(s.url)&&!hint(s).proxyHeaders);
+ good.sort((a,b)=>!!hint(a).notWebReady-!!hint(b).notWebReady);
+ return{urls:good.slice(0,5).map(s=>({url:s.url})),other:all.length-good.length};
+}
+
+const at0=ch=>place(ch).at>0||place(ch).i>0;
+/* ---- playing ---- */
+function loadHls(){
+ return window.Hls?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement("script");s.src=HLS_SRC;s.crossOrigin="anonymous";s.onload=ok;s.onerror=()=>no(Error("hls"));document.head.append(s)});
+}
+function unload(){Y.id="";try{Y.p?.stopVideo?.()}catch{}if(hls){hls.destroy();hls=null}v.pause();v.removeAttribute("src");v.load()}
+async function tryURL(url,at,mine){
+ unload();
+ const isHls=/\.m3u8(\?|$)/i.test(url);
+ let onReady,onBad,timer;
+ const ready=new Promise((ok,no)=>{onReady=ok;onBad=()=>no(Error("won't play"));v.addEventListener("loadeddata",onReady);v.addEventListener("error",onBad);timer=setTimeout(()=>no(Error("too slow")),25000)});
+ ready.catch(()=>{});
+ try{
+  if(isHls&&!v.canPlayType("application/vnd.apple.mpegurl")){
+   await loadHls();if(mine!==token)return;
+   if(!Hls.isSupported())throw Error("hls");
+   hls=new Hls();hls.on(Hls.Events.ERROR,(_,d)=>{if(d.fatal)v.dispatchEvent(new Event("error"))});hls.loadSource(url);hls.attachMedia(v);
+  }else{v.src=url;v.load()}
+  await ready;
+ }finally{clearTimeout(timer);v.removeEventListener("loadeddata",onReady);v.removeEventListener("error",onBad)}
+ if(mine!==token)return;
+ if(at>5&&(!isFinite(v.duration)||at<v.duration-20))v.currentTime=at;
+}
+async function play(resume=false){
+ const mine=++token, ch=S.ch;$("browse").hidden=true;tube.classList.toggle("yt",source==="youtube");buttons();
+ current=null;unload();static_(true);card();drawDial();
+ try{
+  if(source==="youtube")return await ytPlay(mine,ch,resume);
+  if(source==="iplayer"){
+   const q=queue(ch), x=q[place(ch).i];info("Tuning in…",CHANNELS[ch][0]);osd(CHANNELS[ch][0]);save();
+   await new Promise(ok=>setTimeout(ok,calm?0:700));if(mine!==token)return;
+   static_(false);ipCard(x,ch);return;
+  }
+  if(source==="drive"&&!signedIn()){driveCard(misses||at0(ch)?"Google needs you to sign in again":"Google Drive","Google asks for this about once an hour. You'll carry on where you left off.");return}
+  if(source==="addon"&&!episodes.length){info("Tuning in…","Fetching the episode list");episodes=await getEpisodes();if(mine!==token)return}
+ }catch{if(mine===token){static_(false);card("Couldn't get the episode list","Check your internet connection, then try again.","Try again",()=>play(resume))}return}
+ const q=queue(ch), p=place(ch);
+ if(!q.length){static_(false);info(CHANNELS[ch][0],"Nothing on this channel");
+  card("Nothing on this channel",source!=="addon"?"None of your videos has a season and episode in its name for this Doctor. Channel 0 plays everything.":"The episode list has nothing for this Doctor.","Go to channel 0",()=>tune(0));return}
+ const ep=q[p.i], at=resume?p.at:0;
+ info(ep.t||"Doctor Who","Finding a stream…");osd(CHANNELS[ch][0]);
+ let other=0,net=false;
+ try{
+  const r=await findStreams(ep);if(mine!==token)return;other=r.other;
+  for(const s of r.urls){
+   try{await tryURL(s.url,at,mine)}catch{if(mine!==token)return;continue}
+   if(mine!==token)return;
+   current=ep;misses=0;p.at=at;save();static_(false);
+   info(ep.t||"Doctor Who",[CHANNELS[ch][0],ep.s?`Season ${ep.s}, episode ${ep.e}`:"",ep.y].filter(Boolean).join(" · "));
+   osd(ep.t||CHANNELS[ch][0]);
+   if("mediaSession"in navigator&&window.MediaMetadata)navigator.mediaSession.metadata=new MediaMetadata({title:ep.t||"Doctor Who",artist:CHANNELS[ch][0]});
+   try{await v.play()}catch(e){if(mine===token&&e.name==="NotAllowedError")card("Ready to play","","Play",()=>{card();v.play()})}
+   return;
+  }
+ }catch{net=true}
+ if(mine!==token)return;
+ if(++misses>=6){
+  misses=0;static_(false);info("No picture","Six episodes in a row wouldn't play");
+  card("No picture",net?"The addon isn't answering, or it blocks web pages from using it.":other?"The addon only offered torrents, website links or streams that a browser can't open.":source!=="addon"?"This browser can't play these files. MP4 (H.264) works best.":"The addon had no streams for these episodes that would play here.","Keep looking",()=>step(1));
+  return;
+ }
+ info(ep.t||"Doctor Who","Not available, trying the next one…");
+ setTimeout(()=>{if(mine===token)step(1)},400);
+}
+function step(d,gone){
+ const q=queue(S.ch), p=place(S.ch);if(!q.length)return play();
+ /* A skipped YouTube video has just left the queue, so the next one is already in its place */
+ p.i+=gone?0:d;p.at=0;p.vid="";
+ if(p.i<0)p.i=0;
+ if(p.i>=q.length){p.i=0;p.seed=newSeed()}
+ save();play();
+}
+function tune(ch){keep();S.ch=(ch+CHANNELS.length)%CHANNELS.length;store("ch",S.ch);misses=0;drawDial();if(on)play(true);else info(CHANNELS[S.ch][0],CHANNELS[S.ch][1])}
+function keep(){
+ if(source==="youtube"){const t=ytTime();if(t>0&&Y.id){const p=place(S.ch);p.at=Math.floor(t);p.vid=Y.id;save()}return}
+ if(current&&v.currentTime>0){place(S.ch).at=Math.floor(v.currentTime);save()}}
+const save=()=>store("place",S.place);
+function power(){
+ if(!source){$("msg").textContent=$("gmsg").textContent="";openSettings();return}
+ if(source==="drive"&&(!signedIn()||!localEps.length)){on=true;tube.classList.remove("off");wake();buttons();driveCard("Google Drive","Sign in to open your folder.");return}
+ on=true;tube.classList.remove("off");wake();play(true);
+}
+
+/* ---- picture and labels ---- */
+const cx=$("noise").getContext("2d"), img=cx.createImageData(160,120);let noiseT=0;
+const calm=matchMedia("(prefers-reduced-motion:reduce)").matches;
+function snow(){const d=img.data;for(let i=0;i<d.length;i+=4){const n=40+Math.random()*90;d[i]=d[i+1]=d[i+2]=n;d[i+3]=255}cx.putImageData(img,0,0)}
+function static_(yes){tube.classList.toggle("busy",yes);clearInterval(noiseT);if(yes){snow();if(!calm)noiseT=setInterval(snow,70)}}
+function info(a,b){$("title").textContent=a;$("sub").textContent=b}
+let osdT=0;
+function osd(t){$("osdText").textContent=t;$("osdCh").textContent="CH "+S.ch;$("osd").classList.add("on");clearTimeout(osdT);osdT=setTimeout(()=>$("osd").classList.remove("on"),4000)}
+function card(head,text,label,fn){
+ const c=$("card");c.replaceChildren();c.hidden=!head;if(!head)return;
+ const s=document.createElement("strong");s.textContent=head;c.append(s);
+ if(text){const p=document.createElement("p");p.textContent=text;c.append(p)}
+ if(label){const b=document.createElement("button");b.className="btn";b.textContent=label;b.onclick=fn;c.append(b)}
+}
+function ipCard(x,ch){
+ const who=x.d===8?"Paul McGann, 1996":CHANNELS[x.d][0], facts=[who,x.s?"Season "+x.s:"",x.parts>1?x.parts+" parts":""].filter(Boolean).join(" · ");
+ const note=x.note==="a"?"Some or all of this one is animated.":x.note==="p"?"Some episodes are lost, so it's incomplete.":"";
+ info(x.t,facts);$("browse").hidden=false;
+ card(x.t,[facts,note].filter(Boolean).join(". "));
+ const row=document.createElement("div"),a=document.createElement("a"),b=document.createElement("button");
+ row.className="row pick";row.style.cssText="margin:0;justify-content:center";
+ a.className="btn";a.textContent="Watch on iPlayer";a.href=ipLink(x.q||x.t);a.target="_blank";a.rel="noopener";
+ b.className="btn alt";b.textContent="Another";b.onclick=()=>step(1);
+ row.append(a,b);$("card").append(row);
+ if(document.activeElement===document.body)a.focus({preventScroll:true});
+}
+const dial=$("dial"), angle=i=>-157.5+i*45;
+CHANNELS.forEach((c,i)=>{
+ const b=document.createElement("button"),a=(angle(i)-90)*Math.PI/180;
+ b.textContent=i;b.setAttribute("role","radio");b.setAttribute("aria-label",`Channel ${i}, ${c[0]}`);b.title=c[0];
+ b.style.left=132+104*Math.cos(a)+"px";b.style.top=132+104*Math.sin(a)+"px";b.onclick=()=>tune(i);dial.append(b)});
+function drawDial(){dial.style.setProperty("--a",angle(S.ch)+"deg");dial.querySelectorAll("button").forEach((b,i)=>{b.setAttribute("aria-checked",i===S.ch);b.tabIndex=i===S.ch?0:-1})}
+function buttons(){const ip=source==="iplayer";$("muteBtn").disabled=ip;if(source==="youtube"&&on&&Y.p?.getPlayerState){$("pauseBtn").textContent=[1,3].includes(Y.p.getPlayerState())?"Pause":"Play";$("muteBtn").textContent=Y.p.isMuted()?"Unmute":"Mute";return}$("pauseBtn").textContent=!on?"On":ip?"Off":v.paused?"Play":"Pause";$("muteBtn").textContent=v.muted?"Unmute":"Mute"}
+
+/* ---- controls ---- */
+let lock=null;
+async function wake(){try{if(on&&!document.hidden&&navigator.wakeLock)lock=await navigator.wakeLock.request("screen")}catch{}}
+function switchOff(){token++;on=false;current=null;static_(false);tube.classList.add("off");$("browse").hidden=true;$("osd").classList.remove("on");lock?.release?.().catch(()=>{});lock=null;info("Who Telly","Switched off");startCard();buttons()}
+function toggle(){if(!on)power();else if(source==="iplayer")switchOff();else if(source==="youtube"){if(current&&Y.p)[1,3].includes(Y.p.getPlayerState())?Y.p.pauseVideo():Y.p.playVideo()}else if(current){card();v.paused?v.play().catch(()=>{}):v.pause()}}
+function full(){
+ const f=document.documentElement.classList.toggle("full");
+ if(f){const p=document.documentElement.requestFullscreen?.();p?.catch(()=>{});showBar()}
+ else if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+}
+document.addEventListener("fullscreenchange",()=>{if(!document.fullscreenElement)document.documentElement.classList.remove("full")});
+let barT=0;function showBar(){tube.classList.add("controls-on");clearTimeout(barT);barT=setTimeout(()=>tube.classList.remove("controls-on"),4000)}
+const ACT={back(){if(!on)return;if(source==="youtube"){if(ytTime()>10)Y.p.seekTo(0,true);else step(-1);return}if(v.currentTime>10&&current)v.currentTime=0;else step(-1)},next(){if(on){misses=0;step(1)}},pause:toggle,mute(){if(source==="youtube"){if(Y.p?.isMuted){const m=Y.p.isMuted();m?Y.p.unMute():Y.p.mute();$("muteBtn").textContent=m?"Mute":"Unmute"}return}v.muted=!v.muted},full,settings:openSettings,chUp(){tune(S.ch+1)},chDown(){tune(S.ch-1)}};
+document.addEventListener("click",e=>{const b=e.target.closest("[data-do]");if(b){ACT[b.dataset.do]();if(b.closest(".fsbar")&&b.dataset.do!=="full")showBar()}});
+$("tap").onclick=()=>{if(document.documentElement.classList.contains("full")&&!tube.classList.contains("controls-on")){showBar();if(current)osd(current.t);return}toggle()};
+tube.addEventListener("pointermove",e=>{if(e.pointerType==="mouse")showBar()});
+document.addEventListener("keydown",e=>{
+ if($("dlg").open||e.ctrlKey||e.metaKey||e.altKey)return;
+ const k=e.key;let a={ArrowUp:"chUp",ArrowDown:"chDown",ArrowRight:"next",ArrowLeft:"back",m:"mute",f:"full"}[k];
+ if(k===" "&&!e.target.closest("button"))a="pause";
+ if(k==="Escape"&&document.documentElement.classList.contains("full"))a="full";
+ if(/^[0-7]$/.test(k)){tune(+k);if(e.target.closest("#dial"))dial.querySelectorAll("button")[S.ch].focus();return}
+ if(a){e.preventDefault();ACT[a]();if(e.target.closest("#dial"))dial.querySelectorAll("button")[S.ch].focus()}
+});
+["play","pause","volumechange"].forEach(n=>v.addEventListener(n,buttons));
+v.addEventListener("ended",()=>{if(current&&source!=="youtube")step(1)});
+v.addEventListener("error",()=>{
+ if(source==="youtube"||!current||!(v.getAttribute("src")||hls))return;
+ if(source==="drive"&&!signedIn()){keep();play(true);return}
+ step(1)});
+let last=0;v.addEventListener("timeupdate",()=>{if(Math.abs(v.currentTime-last)>10){last=v.currentTime;keep()}});
+document.addEventListener("visibilitychange",()=>{keep();wake()});
+addEventListener("pagehide",keep);
+if("mediaSession"in navigator)try{navigator.mediaSession.setActionHandler("nexttrack",()=>ACT.next());navigator.mediaSession.setActionHandler("previoustrack",()=>ACT.back())}catch{}
+
+function startCard(){
+ if(source){card("Who Telly",CHANNELS[S.ch][0]+" on channel "+S.ch,"Switch on",power);return}
+ card("Who Telly","Where are you watching?");
+ const row=document.createElement("div");row.className="row pick";row.style.cssText="margin:0;justify-content:center";
+ for(const[t,f]of[["In the UK",useIplayer],["Outside the UK",useYouTube]]){const b=document.createElement("button");b.className="btn";b.textContent=t;b.onclick=f;row.append(b)}
+ $("card").append(row);
+}
+/* ---- set up ---- */
+function openSettings(){$("ytmsg").textContent=source==="youtube"?"YouTube is in use.":"";$("ipmsg").textContent=source==="iplayer"?"iPlayer is in use.":"";$("url").value=S.addon?addonURL("/manifest.json"):"";$("mode").value=S.mode;$("crt").checked=S.crt;
+ $("gid").value=S.drive?.client||"";$("gfolder").value=S.drive?"https://drive.google.com/drive/folders/"+S.drive.folder:"";$("gout").hidden=!S.drive;$("how").open=!S.drive;$("origin").textContent=location.origin;
+ loadGoogle().catch(()=>{});$("dlg").showModal()}
+function useIplayer(){keep();token++;current=null;unload();setSource("iplayer");if($("dlg").open)$("dlg").close();misses=0;power()}
+$("ipuse").onclick=useIplayer;
+function useYouTube(){keep();token++;current=null;unload();setSource("youtube");if($("dlg").open)$("dlg").close();misses=0;power()}
+$("ytuse").onclick=useYouTube;
+$("ytmore").onclick=async()=>{
+ const m=$("ytmsg"),b=$("ytmore");keep();token++;const was=on;current=null;unload();b.disabled=true;m.textContent="Looking…";
+ try{const n=await ytMore();m.textContent=n<0?"YouTube didn't share its list. The built-in stories still work.":n?`Added ${n} more video${n===1?"":"s"}.`:"No new videos."}catch(e){m.textContent=e.message}
+ b.disabled=false;tube.classList.toggle("yt",source==="youtube");
+ if(was&&source==="youtube"){on=false;static_(false);info("Who Telly","Ready");startCard();buttons()}
+};
+$("gsave").onclick=()=>{
+ const m=$("gmsg"), client=$("gid").value.trim(), folder=folderId($("gfolder").value);
+ if(/^GOCSPX-/.test(client)){$("gid").value="";m.textContent="That's the client secret. Paste the client ID instead, which ends in apps.googleusercontent.com.";return}
+ if(!/^[\w-]+\.apps\.googleusercontent\.com$/.test(client)){m.textContent="Paste your client ID. It ends in apps.googleusercontent.com.";return}
+ if(!folder){m.textContent="Paste the link to your Drive folder.";return}
+ const p=signedIn()&&S.drive?.client===client?Promise.resolve():signIn(client);
+ m.textContent="Waiting for Google…";$("gsave").disabled=true;
+ p.then(async()=>{m.textContent="Looking through your folder…";keep();const was=S.drive;S.drive={client,folder};
+   try{await openDrive()}catch(e){S.drive=was;throw e}
+   store("drive",S.drive);setSource("drive");m.textContent="";$("dlg").close();misses=0;power()})
+  .catch(e=>{m.textContent=e.message}).finally(()=>{$("gsave").disabled=false});
+};
+$("gout").onclick=()=>{
+ if(G.token&&window.google)google.accounts.oauth2.revoke(G.token,()=>{});
+ G.token="";G.until=0;S.drive=null;store("drive",null);if(load("src","")==="drive")store("src",S.addon?"addon":"");
+ if(source==="drive"){token++;keep();current=null;unload();static_(false);localEps=[];setSource(S.addon?"addon":"");on=false;tube.classList.add("off");info("Who Telly","Switched off");card("Who Telly","Google Drive is disconnected.","Set up",openSettings);buttons()}
+ $("gout").hidden=true;$("gid").value=$("gfolder").value="";$("gmsg").textContent="Disconnected.";
+};
+function setSource(x){source=x;if(x!=="files")store("src",x)}
+$("close").onclick=()=>$("dlg").close();
+$("save").onclick=async()=>{
+ const m=$("msg");let base;
+ try{if(!$("url").value.trim())throw 0;base=addonBase($("url").value)}catch{m.textContent="Paste the addon's link first.";return}
+ m.textContent="Checking the addon…";$("save").disabled=true;
+ try{
+  const [b,q]=base.split("|"), j=await getJSON(b+"/manifest.json"+q);
+  const has=(j.resources||[]).some(r=>(typeof r==="string"?r:r&&r.name)==="stream");
+  if(!has){m.textContent=`"${j.name||"This addon"}" lists programmes but doesn't provide streams.`;return}
+  keep();S.addon=base;store("addon",base);setSource("addon");m.textContent="Connected to "+(j.name||"the addon")+".";
+  $("dlg").close();misses=0;power();
+ }catch{m.textContent=location.protocol==="https:"&&/^http:/i.test(base)?"This page is secure, so it can't reach an http:// addon. Use its https:// link.":"Couldn't reach that addon. Check the link. Some addons also block web pages."}
+ finally{$("save").disabled=false}
+};
+$("pick").onclick=()=>$("files").click();$("pickDir").onclick=()=>$("dir").click();
+const isVideo=(name,type)=>/^video\//.test(type||"")||/\.(mp4|m4v|mkv|webm|mov)$/i.test(name);
+/* Season and episode from the file's name, or a "Season 12" folder and a name like "E01" or "01 - Title" */
+function numbers(name,path=""){
+ const m=name.match(/s(\d{1,2})[\s._-]*e(\d{1,3})/i)||name.match(/\b(\d{1,2})x(\d{1,3})\b/i);if(m)return[+m[1],+m[2]];
+ const s=path.match(/(?:season|series)[\s._-]*(\d{1,2})(?!.*(?:season|series)[\s._-]*\d)/i), e=name.match(/\be(?:p(?:isode)?)?[\s._-]*(\d{1,3})\b/i)||name.match(/^(\d{1,3})\b/);
+ return s&&e?[+s[1],+e[1]]:[0,0];
+}
+async function loadLocal(vids){
+ try{if(!episodes.length)episodes=await getEpisodes()}catch{}
+ const names=new Map(episodes.map(x=>[x.s+"."+x.e,x]));
+ localEps.forEach(x=>{if(x.file.startsWith("blob:"))URL.revokeObjectURL(x.file)});
+ localEps=vids.map(f=>{
+  const [s,e]=numbers(f.name,f.path), known=names.get(s+"."+e);
+  return{s,e,t:known&&known.t||f.name.replace(/\.[^.]+$/,"").replace(/[._]+/g," "),y:known?known.y:"",id:"",file:f.url,drive:!f.url.startsWith("blob:")}
+ }).sort((a,b)=>a.s-b.s||a.e-b.e||a.t.localeCompare(b.t,"en",{numeric:true}));
+}
+async function useFiles(list){
+ const vids=[...list].filter(f=>isVideo(f.name,f.type));
+ if(!vids.length){$("msg").textContent="No videos in there.";return}
+ keep();await loadLocal(vids.map(f=>({name:f.name,path:f.webkitRelativePath||"",url:URL.createObjectURL(f)})));
+ source="files";$("msg").textContent="";$("dlg").close();misses=0;power();
+}
+for(const id of["files","dir"])$(id).onchange=e=>{const f=[...e.target.files];e.target.value="";if(f.length)useFiles(f)};
+$("mode").onchange=()=>{keep();S.mode=$("mode").value;store("mode",S.mode);if(on&&source){misses=0;play(true)}};
+$("crt").onchange=()=>{S.crt=$("crt").checked;store("crt",S.crt);tube.classList.toggle("crt",S.crt)};
+
+if(source==="files"||(source==="drive"&&!S.drive))source=S.addon?"addon":"";
+if(source==="youtube")ytPlayer().catch(()=>{});
+if(source==="drive")loadGoogle().catch(()=>{});
+tube.classList.toggle("crt",S.crt);drawDial();buttons();
+startCard();
+</script>
+</body>
+</html>
