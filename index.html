@@ -55,9 +55,6 @@ video,#noise{position:absolute;inset:0;width:100%;height:100%;object-fit:contain
 .pick .btn{padding:8px 14px}.pick{gap:6px}
 @media(max-width:430px){html:not(.full) .card:has(.pick) p{font-size:14px;line-height:1.35}}
 @media(max-width:350px){html:not(.full) .card:has(.pick) p{display:none}.pick .btn{padding:6px 9px;font-size:15px}.card strong{font-size:18px}}
-#yt{position:absolute;inset:0;display:none;background:#000}#yt iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-.yt #yt{display:block}.yt video,.yt .tap,.yt .osd,.yt.crt::after{display:none}
-.full .yt #yt{bottom:calc(68px + env(safe-area-inset-bottom))}.full .yt .fsbar{display:flex;background:#141613}
 .fsbar{position:absolute;z-index:6;left:0;right:0;bottom:0;display:none;gap:8px;justify-content:center;flex-wrap:wrap;padding:12px 12px max(12px,env(safe-area-inset-bottom));background:linear-gradient(#0000,#000c)}
 .full .tube{position:fixed;inset:0;z-index:50;aspect-ratio:auto;border-radius:0}
 .full .controls-on .fsbar{display:flex}
@@ -91,7 +88,6 @@ ol{margin:0 0 8px;padding-left:22px;color:#5d4435}ol li{margin:6px 0}code{font:1
  <div class="bezel">
   <div class="tube off crt" id="tube">
    <video id="v" playsinline webkit-playsinline preload="auto"></video>
-   <div id="yt"><div id="ytp"></div></div>
    <canvas id="noise" width="160" height="120" aria-hidden="true"></canvas>
    <button class="tap" id="tap" aria-label="Pause or play"></button>
    <div class="osd" id="osd"><span id="osdText"></span><span id="osdCh"></span></div>
@@ -102,7 +98,7 @@ ol{margin:0 0 8px;padding-left:22px;color:#5d4435}ol li{margin:6px 0}code{font:1
    </div>
   </div>
  </div>
- <section class="now" aria-live="polite"><h1 id="title">Who Telly</h1><p id="sub">Switched off</p><a id="browse" href="https://www.bbc.co.uk/iplayer/episodes/p0ggwr8l/doctor-who-19631996" target="_blank" rel="noopener" hidden>Not there? Browse Classic Who</a></section>
+ <section class="now" aria-live="polite"><h1 id="title">Who Telly</h1><p id="sub">Switched off</p><a id="browse" href="https://www.bbc.co.uk/iplayer/episodes/p0ggwr8l/doctor-who-19631996" target="_blank" rel="noopener" hidden>Not there? Browse Classic Who</a><br><a id="live" href="https://pluto.tv/us/live-tv/5ce4475cd43850831ca91ce7" target="_blank" rel="noopener" hidden>Watch the 24/7 Who channel on Pluto TV</a></section>
  <section class="panel" aria-label="Controls">
   <div class="dial" id="dial" role="radiogroup" aria-label="Channel"><div class="knob" aria-hidden="true"></div></div>
   <div class="keys">
@@ -118,8 +114,8 @@ ol{margin:0 0 8px;padding-left:22px;color:#5d4435}ol li{margin:6px 0}code{font:1
  <h2 id="dlgT">Set up your telly</h2>
  <p>This app has no videos of its own. Choose where yours come from.</p>
  <h3>YouTube (outside the UK)</h3>
- <p>Plays full stories from the BBC's official Doctor Who: Classic channel, one after another. YouTube may show adverts, and doesn't show these videos in the UK.</p>
- <div class="row"><button class="btn" id="ytuse">Use YouTube</button><button class="btn light" id="ytmore">Look for more stories</button></div>
+ <p>Picks full stories from the BBC's official Doctor Who: Classic channel and opens them in YouTube. YouTube doesn't show them in the UK.</p>
+ <div class="row"><button class="btn" id="ytuse">Use YouTube</button></div>
  <p class="msg" id="ytmsg" role="status"></p>
  <h3>BBC iPlayer (UK only)</h3>
  <p>Turn the dial to a Doctor and it picks a story. One tap finds it on iPlayer, where you press play. You need a TV licence and a BBC account.</p>
@@ -204,72 +200,9 @@ const ipStories=IP.flatMap((row,n)=>row.split(",").map(x=>{
  return{t,s,e:0,d,parts:+parts||0,note:note||"",id:"ip"}}));
 ipStories.push({t:"The TV Movie",q:"1996 film",s:0,e:0,d:8,parts:1,note:"",id:"ip"});
 
-/* ---- saved settings ---- */
-const KEY="whotelly.";
-const load=(k,d)=>{try{const x=localStorage.getItem(KEY+k);return x==null?d:JSON.parse(x)}catch{return d}};
-const store=(k,x)=>{try{localStorage.setItem(KEY+k,JSON.stringify(x))}catch{}};
-const S={addon:load("addon",""),mode:load("mode","stories"),crt:load("crt",true),ch:load("ch",0),place:load("place",{}),drive:load("drive",null)};
-let source=load("src",S.addon?"addon":""), episodes=[], localEps=[], on=false, token=0, current=null, hls=null, misses=0;
-
-/* ---- episode list ---- */
-async function getJSON(url,ms=20000){
- const c=new AbortController(), t=setTimeout(()=>c.abort(),ms);
- try{const r=await fetch(url,{signal:c.signal});if(!r.ok)throw Error("HTTP "+r.status);return await r.json()}finally{clearTimeout(t)}
-}
-async function getEpisodes(){
- const saved=load("list",null);
- if(saved&&saved.eps.length&&Date.now()-saved.at<14*864e5)return saved.eps;
- try{
-  const j=await getJSON(LIST);
-  const eps=(j.meta&&j.meta.videos||[]).map(x=>({s:+x.season,e:+(x.episode??x.number),t:String(x.name||x.title||"").trim(),id:String(x.id||""),y:String(x.released||x.firstAired||"").slice(0,4)}))
-   .filter(x=>x.s>=1&&x.s<=26&&x.e>=1).sort((a,b)=>a.s-b.s||a.e-b.e);
-  if(!eps.length)throw Error("empty list");
-  store("list",{at:Date.now(),eps});return eps;
- }catch(err){if(saved&&saved.eps.length)return saved.eps;throw err}
-}
-/* Two Doctors change over in the middle of a season: 4 (after The Tenth Planet) and 21 (the last story's four parts) */
-function doctor(ep,last21){
- const {s,e}=ep;if(!s)return 0;
- if(s<4||(s===4&&e<=8))return 1; if(s<=6)return 2; if(s<=11)return 3; if(s<=18)return 4;
- if(s<21||(s===21&&e<=last21-4))return 5; if(s<=23)return 6; return 7;
-}
-function channelEps(ch){
- if(source==="youtube")return ytVideos(ch);
- if(source==="iplayer")return ch?ipStories.filter(x=>x.d===ch):ipStories;
- const all=source==="addon"?episodes:localEps;
- if(!ch)return all;
- const last=Math.max(24,...episodes.filter(x=>x.s===21).map(x=>x.e));
- return all.filter(x=>doctor(x,last)===ch);
-}
-/* "The Ark in Space: Part Two" and "The Ark in Space (2)" both belong to "The Ark in Space" */
-const storyName=t=>t.replace(/[\s:,\-–(]*\b(?:part|episode|pt\.?|ep\.?)\s*(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen)\b\)?\s*$/i,"").replace(/\s*\(\d+\)\s*$/,"").trim().toLowerCase();
-function stories(list){
- const out=[];let prev=null;
- for(const x of list){const n=storyName(x.t);
-  if(prev&&n&&n===prev.n&&x.s===prev.s)out[out.length-1].push(x);else out.push([x]);
-  prev={n,s:x.s}}
- return out;
-}
-function shuffled(a,seed){
- a=a.slice();const rnd=()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
- for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a;
-}
-const newSeed=()=>Math.floor(Math.random()*2**31);
-function place(ch){
- const k=source+"."+S.mode+"."+ch;
- return S.place[k]||(S.place[k]={seed:newSeed(),i:0,at:0});
-}
-function queue(ch){
- const list=channelEps(ch), p=place(ch);
- const q=S.mode==="order"?list:S.mode==="shuffle"||source==="youtube"?shuffled(list,p.seed):shuffled(stories(list),p.seed).flat();
- if(p.i>=q.length)p.i=0;
- return q;
-}
-
-/* ---- YouTube: the BBC's official "Doctor Who: Classic" channel ---- */
-const YT_CH="DkpWp8ZYj__duSeTyEEKcQ", YT_HOME="https://www.youtube.com/@ClassicDoctorWho", YT_LISTS=["UULF"+YT_CH,"UU"+YT_CH];
-/* Full stories on that channel, so it can start at once. Set up has a button that looks for more. */
-const YT_VIDS=`XVoqAqXuEqM The Daleks
+/* ---- YouTube: full stories on the BBC's official "Doctor Who: Classic" channel. The BBC doesn't let them play inside other apps, so these open in YouTube ---- */
+const YT_HOME="https://www.youtube.com/@ClassicDoctorWho";
+const ytStories=`XVoqAqXuEqM The Daleks
 NNSBp1IncE4 The Edge of Destruction
 3sqUck6go88 The Keys of Marinus
 JZKID-Dl94A The Aztecs
@@ -341,116 +274,75 @@ IVM7rFZPdz4 The Happiness Patrol
 DyA9Lr5WELo Season 25
 q18AgdHD_V4 Battlefield
 YMqGDt5SBPg Ghost Light
-GkmMziOMKRM The Curse of Fenric`.split("\n").map(x=>[x.slice(0,11),x.slice(12)]);
-const Y={p:null,making:null,ids:[...new Set([...YT_VIDS.map(x=>x[0]),...(load("ytList",null)?.ids||[])])],titles:{...load("ytTitles",{}),...Object.fromEntries(YT_VIDS)},bad:load("ytBad",{}),reading:null,wait:null,id:"",mine:0};
-const flat=t=>" "+t.toLowerCase().replace(/æ/g,"ae").replace(/['’]/g,"").replace(/[^a-z0-9]+/g," ").trim()+" ";
-const extra=[["An Unearthly Child",1,1],["Marco Polo",1,1],["Mission to the Unknown",3,1],["The Myth Makers",3,1],["The Massacre",3,1],["The Smugglers",4,1],["The Highlanders",4,2],["Terror of the Zygons",13,4],["The Seeds of Doom",13,4],
- ["The Mysterious Planet",23,6],["Mindwarp",23,6],["Terror of the Vervoids",23,6],["The Ultimate Foe",23,6]];
-const known=[...ipStories.filter(x=>x.s).map((x,i)=>({n:flat(x.t),t:x.t,s:x.s,d:x.d,o:x.s*1000+i+1})),...extra.map(([t,s,d])=>({n:flat(t),t,s,d,o:s*1000}))]
- .map(x=>({...x,n:x.n.replace(/^ the /," ")})).sort((a,b)=>b.n.length-a.n.length);
-const NTH=["","first","second","third","fourth","fifth","sixth","seventh"];
-/* Works out the Doctor and the order from a video's title */
-function place_(title){
- const f=flat(title), k=known.find(x=>f.includes(x.n));if(k)return k;
- const m=f.match(/ season (\d{1,2}) /);
- if(m&&+m[1]>=1&&+m[1]<=26){const s=+m[1];return{t:"",s,d:s<4?1:s<7?2:s<12?3:s<19?4:s<22?5:s<24?6:7,o:s*1000+999}}
- const d=NTH.findIndex((w,i)=>i&&f.includes(` ${w} doctor `));return d>0?{t:"",s:0,d,o:d*4000}:null;
+GkmMziOMKRM The Curse of Fenric`.split("\n").map(x=>{
+ const vid=x.slice(0,11), t=x.slice(12), k=ipStories.find(y=>y.t===t), m=/^Season (\d+)$/.exec(t);
+ if(k)return{...k,vid};
+ const s=m?+m[1]:13;
+ return{t:m?"All of "+t:t,s,e:0,d:s<4?1:s<7?2:s<12?3:s<19?4:s<22?5:s<24?6:7,parts:m?0:6,note:"",vid,id:"yt",whole:!!m}})
+ .sort((a,b)=>a.s-b.s||!!b.whole-!!a.whole);
+const links=()=>source==="iplayer"||source==="youtube";
+
+/* ---- saved settings ---- */
+try{for(const k of["ytList","ytTitles","ytBad"])localStorage.removeItem("whotelly."+k)}catch{}
+const KEY="whotelly.";
+const load=(k,d)=>{try{const x=localStorage.getItem(KEY+k);return x==null?d:JSON.parse(x)}catch{return d}};
+const store=(k,x)=>{try{localStorage.setItem(KEY+k,JSON.stringify(x))}catch{}};
+const S={addon:load("addon",""),mode:load("mode","stories"),crt:load("crt",true),ch:load("ch",0),place:load("place",{}),drive:load("drive",null)};
+let source=load("src",S.addon?"addon":""), episodes=[], localEps=[], on=false, token=0, current=null, hls=null, misses=0;
+
+/* ---- episode list ---- */
+async function getJSON(url,ms=20000){
+ const c=new AbortController(), t=setTimeout(()=>c.abort(),ms);
+ try{const r=await fetch(url,{signal:c.signal});if(!r.ok)throw Error("HTTP "+r.status);return await r.json()}finally{clearTimeout(t)}
 }
-function ytPlayer(){
- return Y.making||(Y.making=new Promise((ok,no)=>{
-  tube.classList.add("yt");
-  const bad=()=>{Y.making=null;no(Error(location.protocol!=="https:"||window.top!==window?"YouTube only plays from a web address. Open Who Telly from its github.io page in Safari or Chrome.":"YouTube's player didn't load. Turn off any ad blocker, then reload the page."))}, t=setTimeout(bad,20000);
-  const make=()=>{Y.p=new YT.Player("ytp",{width:"100%",height:"100%",playerVars:{playsinline:1,rel:0,origin:location.origin},events:{
-   onReady:()=>{clearTimeout(t);ok(Y.p)},onStateChange:e=>ytState(e.data),onError:e=>ytError(e.data),onAutoplayBlocked:()=>{static_(false);$("sub").textContent="Tap the picture to play"}}})};
-  if(window.YT?.Player)return make();
-  window.onYouTubeIframeAPIReady=make;
-  const x=document.createElement("script");x.src="https://www.youtube.com/iframe_api";x.onerror=()=>{clearTimeout(t);x.remove();bad()};document.head.append(x);
- }));
+async function getEpisodes(){
+ const saved=load("list",null);
+ if(saved&&saved.eps.length&&Date.now()-saved.at<14*864e5)return saved.eps;
+ try{
+  const j=await getJSON(LIST);
+  const eps=(j.meta&&j.meta.videos||[]).map(x=>({s:+x.season,e:+(x.episode??x.number),t:String(x.name||x.title||"").trim(),id:String(x.id||""),y:String(x.released||x.firstAired||"").slice(0,4)}))
+   .filter(x=>x.s>=1&&x.s<=26&&x.e>=1).sort((a,b)=>a.s-b.s||a.e-b.e);
+  if(!eps.length)throw Error("empty list");
+  store("list",{at:Date.now(),eps});return eps;
+ }catch(err){if(saved&&saved.eps.length)return saved.eps;throw err}
 }
-/* Asks the player for the channel's uploads. It can report an error for the first video yet still have the list, so keep looking */
-async function ytMore(){
- await ytPlayer();
- for(const list of YT_LISTS){
-  Y.wait=true;Y.p.cuePlaylist({listType:"playlist",list});
-  let ids=[];
-  for(let i=0;i<40&&!ids.length;i++){await new Promise(ok=>setTimeout(ok,250));let l=null;try{l=Y.p.getPlaylist()}catch{}if(Array.isArray(l))ids=l.slice()}
-  Y.wait=null;
-  if(ids.length){
-   const before=Y.ids.length;Y.ids=[...new Set([...Y.ids,...ids])];store("ytList",{at:Date.now(),ids});await ytTitles();return Y.ids.length-before}
- }
- return -1;
+/* Two Doctors change over in the middle of a season: 4 (after The Tenth Planet) and 21 (the last story's four parts) */
+function doctor(ep,last21){
+ const {s,e}=ep;if(!s)return 0;
+ if(s<4||(s===4&&e<=8))return 1; if(s<=6)return 2; if(s<=11)return 3; if(s<=18)return 4;
+ if(s<21||(s===21&&e<=last21-4))return 5; if(s<=23)return 6; return 7;
 }
-async function ytTitle(id){
- const page=encodeURIComponent("https://www.youtube.com/watch?v="+id);
- for(const u of["https://www.youtube.com/oembed?format=json&url="+page,"https://noembed.com/embed?url="+page])
-  try{const j=await getJSON(u,8000);if(j.title)return String(j.title)}catch{}
- return "";
+function channelEps(ch){
+ if(links()){const l=source==="youtube"?ytStories:ipStories;return ch?l.filter(x=>x.d===ch):l}
+ const all=source==="addon"?episodes:localEps;
+ if(!ch)return all;
+ const last=Math.max(24,...episodes.filter(x=>x.s===21).map(x=>x.e));
+ return all.filter(x=>doctor(x,last)===ch);
 }
-function ytTitles(){
- return Y.reading||(Y.reading=(async()=>{
-  const todo=Y.ids.filter(id=>!Y.titles[id]);let fails=0;
-  await Promise.all(Array.from({length:6},async()=>{while(todo.length&&fails<12){const id=todo.shift(),t=await ytTitle(id);if(t)Y.titles[id]=t;else fails++}}));
-  store("ytTitles",Y.titles);
- })().finally(()=>{Y.reading=null}));
+/* "The Ark in Space: Part Two" and "The Ark in Space (2)" both belong to "The Ark in Space" */
+const storyName=t=>t.replace(/[\s:,\-–(]*\b(?:part|episode|pt\.?|ep\.?)\s*(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen)\b\)?\s*$/i,"").replace(/\s*\(\d+\)\s*$/,"").trim().toLowerCase();
+function stories(list){
+ const out=[];let prev=null;
+ for(const x of list){const n=storyName(x.t);
+  if(prev&&n&&n===prev.n&&x.s===prev.s)out[out.length-1].push(x);else out.push([x]);
+  prev={n,s:x.s}}
+ return out;
 }
-function ytVideos(ch){
- const week=Date.now()-7*864e5, out=[];
- Y.ids.forEach((id,i)=>{
-  if(Y.bad[id]>week)return;
-  const title=Y.titles[id]||"", k=title&&place_(title);
-  if(/\b(trailer|teaser|clip|shorts?)\b/i.test(title)&&!/full/i.test(title))return;
-  if(ch&&(!k||k.d!==ch))return;
-  out.push({id,t:k&&k.t||title||"Doctor Who",s:k?k.s:0,e:0,d:k?k.d:0,o:k?k.o:1e6+i});
- });
- return out.sort((a,b)=>a.o-b.o);
+function shuffled(a,seed){
+ a=a.slice();const rnd=()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+ for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a;
 }
-const ytSkip=id=>{Y.bad[id]=Date.now();store("ytBad",Y.bad)};
-function ytState(n){
- if(Y.wait)return;
- if(source!=="youtube"||!on||!Y.id||Y.mine!==token)return;
- buttons();
- if(n===5||n===2||n===-1&&current)static_(false);
- if(n===1){
-  static_(false);const long=Y.p.getDuration();
-  if(long>0&&long<1200&&!Y.p.getVideoData?.()?.isLive){ytSkip(Y.id);step(1,true);return}
-  misses=0;
-  const t=Y.p.getVideoData?.()?.title;
-  if(t&&!Y.titles[Y.id]){Y.titles[Y.id]=t;store("ytTitles",Y.titles)}
-  const k=place_(Y.titles[Y.id]||"");
-  info(k&&k.t||Y.titles[Y.id]||"Doctor Who",[k&&k.d?CHANNELS[k.d][0]:CHANNELS[S.ch][0],k&&k.s?"Season "+k.s:"","YouTube"].filter(Boolean).join(" · "));
- }
- if(n===0){misses=0;step(1)}
+const newSeed=()=>Math.floor(Math.random()*2**31);
+function place(ch){
+ const k=source+"."+S.mode+"."+ch;
+ return S.place[k]||(S.place[k]={seed:newSeed(),i:0,at:0});
 }
-function ytError(code){
- if(Y.wait)return;
- if(source!=="youtube"||!on||!Y.id||Y.mine!==token)return;
- const id=Y.id;
- if(code===153){ytCard("YouTube can't tell where it's playing","Open Who Telly from its https:// address, not as a saved file.",id);return}
- if(code!==5&&code!==2)ytSkip(id);
- if(++misses>=5){misses=0;for(const k of Y.recent||[])delete Y.bad[k];store("ytBad",Y.bad);
-  ytCard("YouTube won't play these here",(code===101||code===150?"They're either blocked where you are or not allowed inside other apps. Try one on YouTube itself.":"Five videos in a row failed. Try again later.")+" (Code "+code+")",id);return}
- Y.recent=[...(misses===1?[]:Y.recent||[]),id];step(1,true);
+function queue(ch){
+ const list=channelEps(ch), p=place(ch);
+ const q=S.mode==="order"?list:S.mode==="shuffle"?shuffled(list,p.seed):shuffled(stories(list),p.seed).flat();
+ if(p.i>=q.length)p.i=0;
+ return q;
 }
-function ytCard(head,text,id){
- token++;static_(false);current=null;info(head,"");card(head,text);
- const a=document.createElement("a");a.className="btn";a.textContent="Open YouTube";a.href=id?"https://www.youtube.com/watch?v="+encodeURIComponent(id):YT_HOME;a.target="_blank";a.rel="noopener";$("card").append(a);
-}
-async function ytPlay(mine,ch,resume){
- info("Tuning in…",CHANNELS[ch][0]);
- try{await ytPlayer()}catch(e){if(mine===token)ytCard("No signal from YouTube",e.message);return}
- if(mine!==token)return;
- const q=queue(ch), p=place(ch);
- if(!q.length){static_(false);info(CHANNELS[ch][0],"Nothing on this channel");card("Nothing on this channel","I couldn't find this Doctor's videos. Channel 0 plays everything.","Go to channel 0",()=>tune(0));return}
- if(resume&&p.vid){const i=q.findIndex(x=>x.id===p.vid);if(i>=0)p.i=i}
- const x=q[p.i], at=resume&&p.vid===x.id?p.at:0;
- p.vid=x.id;p.at=at;save();
- current=x;Y.id=x.id;Y.mine=mine;
- info(x.t,CHANNELS[ch][0]);
- Y.p.loadVideoById({videoId:x.id,startSeconds:at>5?at:0});
- setTimeout(()=>{if(mine===token)static_(false)},3500);
-}
-const ytTime=()=>source==="youtube"&&current&&Y.p?.getCurrentTime?Y.p.getCurrentTime()||0:0;
-setInterval(()=>{if(source==="youtube"&&on)keep()},10000);
 
 /* ---- Google Drive ---- */
 const G={token:"",until:0,scope:"https://www.googleapis.com/auth/drive.readonly",script:null,sw:null};
@@ -543,7 +435,7 @@ const at0=ch=>place(ch).at>0||place(ch).i>0;
 function loadHls(){
  return window.Hls?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement("script");s.src=HLS_SRC;s.crossOrigin="anonymous";s.onload=ok;s.onerror=()=>no(Error("hls"));document.head.append(s)});
 }
-function unload(){Y.id="";try{Y.p?.stopVideo?.()}catch{}if(hls){hls.destroy();hls=null}v.pause();v.removeAttribute("src");v.load()}
+function unload(){if(hls){hls.destroy();hls=null}v.pause();v.removeAttribute("src");v.load()}
 async function tryURL(url,at,mine){
  unload();
  const isHls=/\.m3u8(\?|$)/i.test(url);
@@ -562,14 +454,13 @@ async function tryURL(url,at,mine){
  if(at>5&&(!isFinite(v.duration)||at<v.duration-20))v.currentTime=at;
 }
 async function play(resume=false){
- const mine=++token, ch=S.ch;$("browse").hidden=true;tube.classList.toggle("yt",source==="youtube");buttons();
+ const mine=++token, ch=S.ch;$("browse").hidden=$("live").hidden=true;buttons();
  current=null;unload();static_(true);card();drawDial();
  try{
-  if(source==="youtube")return await ytPlay(mine,ch,resume);
-  if(source==="iplayer"){
+  if(links()){
    const q=queue(ch), x=q[place(ch).i];info("Tuning in…",CHANNELS[ch][0]);osd(CHANNELS[ch][0]);save();
    await new Promise(ok=>setTimeout(ok,calm?0:700));if(mine!==token)return;
-   static_(false);ipCard(x,ch);return;
+   static_(false);ipCard(x,q);return;
   }
   if(source==="drive"&&!signedIn()){driveCard(misses||at0(ch)?"Google needs you to sign in again":"Google Drive","Google asks for this about once an hour. You'll carry on where you left off.");return}
   if(source==="addon"&&!episodes.length){info("Tuning in…","Fetching the episode list");episodes=await getEpisodes();if(mine!==token)return}
@@ -602,18 +493,15 @@ async function play(resume=false){
  info(ep.t||"Doctor Who","Not available, trying the next one…");
  setTimeout(()=>{if(mine===token)step(1)},400);
 }
-function step(d,gone){
+function step(d){
  const q=queue(S.ch), p=place(S.ch);if(!q.length)return play();
- /* A skipped YouTube video has just left the queue, so the next one is already in its place */
- p.i+=gone?0:d;p.at=0;p.vid="";
+ p.i+=d;p.at=0;
  if(p.i<0)p.i=0;
  if(p.i>=q.length){p.i=0;p.seed=newSeed()}
  save();play();
 }
 function tune(ch){keep();S.ch=(ch+CHANNELS.length)%CHANNELS.length;store("ch",S.ch);misses=0;drawDial();if(on)play(true);else info(CHANNELS[S.ch][0],CHANNELS[S.ch][1])}
-function keep(){
- if(source==="youtube"){const t=ytTime();if(t>0&&Y.id){const p=place(S.ch);p.at=Math.floor(t);p.vid=Y.id;save()}return}
- if(current&&v.currentTime>0){place(S.ch).at=Math.floor(v.currentTime);save()}}
+function keep(){if(current&&v.currentTime>0){place(S.ch).at=Math.floor(v.currentTime);save()}}
 const save=()=>store("place",S.place);
 function power(){
  if(!source){$("msg").textContent=$("gmsg").textContent="";openSettings();return}
@@ -635,14 +523,21 @@ function card(head,text,label,fn){
  if(text){const p=document.createElement("p");p.textContent=text;c.append(p)}
  if(label){const b=document.createElement("button");b.className="btn";b.textContent=label;b.onclick=fn;c.append(b)}
 }
-function ipCard(x,ch){
+function ipCard(x,q=[]){
+ const yt=source==="youtube";
  const who=x.d===8?"Paul McGann, 1996":CHANNELS[x.d][0], facts=[who,x.s?"Season "+x.s:"",x.parts>1?x.parts+" parts":""].filter(Boolean).join(" · ");
  const note=x.note==="a"?"Some or all of this one is animated.":x.note==="p"?"Some episodes are lost, so it's incomplete.":"";
- info(x.t,facts);$("browse").hidden=false;
+ info(x.t,facts);
+ const more=$("browse");more.hidden=false;$("live").hidden=!yt;
+ if(yt){
+  /* YouTube makes a temporary playlist from a list of up to 50 videos */
+  const i=q.indexOf(x), next=[...q.slice(i),...q.slice(0,Math.max(i,0))].filter(y=>y===x||!y.whole).slice(0,50);
+  more.textContent="Play non-stop from here";more.href="https://www.youtube.com/watch_videos?video_ids="+next.map(y=>y.vid).join(",");
+ }else{more.textContent="Not there? Browse Classic Who";more.href=IP_ALL}
  card(x.t,[facts,note].filter(Boolean).join(". "));
  const row=document.createElement("div"),a=document.createElement("a"),b=document.createElement("button");
  row.className="row pick";row.style.cssText="margin:0;justify-content:center";
- a.className="btn";a.textContent="Watch on iPlayer";a.href=ipLink(x.q||x.t);a.target="_blank";a.rel="noopener";
+ a.className="btn";a.textContent=yt?"Watch on YouTube":"Watch on iPlayer";a.href=yt?"https://www.youtube.com/watch?v="+x.vid:ipLink(x.q||x.t);a.target="_blank";a.rel="noopener";
  b.className="btn alt";b.textContent="Another";b.onclick=()=>step(1);
  row.append(a,b);$("card").append(row);
  if(document.activeElement===document.body)a.focus({preventScroll:true});
@@ -653,13 +548,13 @@ CHANNELS.forEach((c,i)=>{
  b.textContent=i;b.setAttribute("role","radio");b.setAttribute("aria-label",`Channel ${i}, ${c[0]}`);b.title=c[0];
  b.style.left=132+104*Math.cos(a)+"px";b.style.top=132+104*Math.sin(a)+"px";b.onclick=()=>tune(i);dial.append(b)});
 function drawDial(){dial.style.setProperty("--a",angle(S.ch)+"deg");dial.querySelectorAll("button").forEach((b,i)=>{b.setAttribute("aria-checked",i===S.ch);b.tabIndex=i===S.ch?0:-1})}
-function buttons(){const ip=source==="iplayer";$("muteBtn").disabled=ip;if(source==="youtube"&&on&&Y.p?.getPlayerState){$("pauseBtn").textContent=[1,3].includes(Y.p.getPlayerState())?"Pause":"Play";$("muteBtn").textContent=Y.p.isMuted()?"Unmute":"Mute";return}$("pauseBtn").textContent=!on?"On":ip?"Off":v.paused?"Play":"Pause";$("muteBtn").textContent=v.muted?"Unmute":"Mute"}
+function buttons(){const ip=links();$("muteBtn").disabled=ip;$("pauseBtn").textContent=!on?"On":ip?"Off":v.paused?"Play":"Pause";$("muteBtn").textContent=v.muted?"Unmute":"Mute"}
 
 /* ---- controls ---- */
 let lock=null;
 async function wake(){try{if(on&&!document.hidden&&navigator.wakeLock)lock=await navigator.wakeLock.request("screen")}catch{}}
-function switchOff(){token++;on=false;current=null;static_(false);tube.classList.add("off");$("browse").hidden=true;$("osd").classList.remove("on");lock?.release?.().catch(()=>{});lock=null;info("Who Telly","Switched off");startCard();buttons()}
-function toggle(){if(!on)power();else if(source==="iplayer")switchOff();else if(source==="youtube"){if(current&&Y.p)[1,3].includes(Y.p.getPlayerState())?Y.p.pauseVideo():Y.p.playVideo()}else if(current){card();v.paused?v.play().catch(()=>{}):v.pause()}}
+function switchOff(){token++;on=false;current=null;static_(false);tube.classList.add("off");$("browse").hidden=$("live").hidden=true;$("osd").classList.remove("on");lock?.release?.().catch(()=>{});lock=null;info("Who Telly","Switched off");startCard();buttons()}
+function toggle(){if(!on)power();else if(links())switchOff();else if(current){card();v.paused?v.play().catch(()=>{}):v.pause()}}
 function full(){
  const f=document.documentElement.classList.toggle("full");
  if(f){const p=document.documentElement.requestFullscreen?.();p?.catch(()=>{});showBar()}
@@ -667,7 +562,7 @@ function full(){
 }
 document.addEventListener("fullscreenchange",()=>{if(!document.fullscreenElement)document.documentElement.classList.remove("full")});
 let barT=0;function showBar(){tube.classList.add("controls-on");clearTimeout(barT);barT=setTimeout(()=>tube.classList.remove("controls-on"),4000)}
-const ACT={back(){if(!on)return;if(source==="youtube"){if(ytTime()>10)Y.p.seekTo(0,true);else step(-1);return}if(v.currentTime>10&&current)v.currentTime=0;else step(-1)},next(){if(on){misses=0;step(1)}},pause:toggle,mute(){if(source==="youtube"){if(Y.p?.isMuted){const m=Y.p.isMuted();m?Y.p.unMute():Y.p.mute();$("muteBtn").textContent=m?"Mute":"Unmute"}return}v.muted=!v.muted},full,settings:openSettings,chUp(){tune(S.ch+1)},chDown(){tune(S.ch-1)}};
+const ACT={back(){if(!on)return;if(v.currentTime>10&&current)v.currentTime=0;else step(-1)},next(){if(on){misses=0;step(1)}},pause:toggle,mute(){v.muted=!v.muted},full,settings:openSettings,chUp(){tune(S.ch+1)},chDown(){tune(S.ch-1)}};
 document.addEventListener("click",e=>{const b=e.target.closest("[data-do]");if(b){ACT[b.dataset.do]();if(b.closest(".fsbar")&&b.dataset.do!=="full")showBar()}});
 $("tap").onclick=()=>{if(document.documentElement.classList.contains("full")&&!tube.classList.contains("controls-on")){showBar();if(current)osd(current.t);return}toggle()};
 tube.addEventListener("pointermove",e=>{if(e.pointerType==="mouse")showBar()});
@@ -680,9 +575,9 @@ document.addEventListener("keydown",e=>{
  if(a){e.preventDefault();ACT[a]();if(e.target.closest("#dial"))dial.querySelectorAll("button")[S.ch].focus()}
 });
 ["play","pause","volumechange"].forEach(n=>v.addEventListener(n,buttons));
-v.addEventListener("ended",()=>{if(current&&source!=="youtube")step(1)});
+v.addEventListener("ended",()=>{if(current)step(1)});
 v.addEventListener("error",()=>{
- if(source==="youtube"||!current||!(v.getAttribute("src")||hls))return;
+ if(!current||!(v.getAttribute("src")||hls))return;
  if(source==="drive"&&!signedIn()){keep();play(true);return}
  step(1)});
 let last=0;v.addEventListener("timeupdate",()=>{if(Math.abs(v.currentTime-last)>10){last=v.currentTime;keep()}});
@@ -701,16 +596,9 @@ function startCard(){
 function openSettings(){$("ytmsg").textContent=source==="youtube"?"YouTube is in use.":"";$("ipmsg").textContent=source==="iplayer"?"iPlayer is in use.":"";$("url").value=S.addon?addonURL("/manifest.json"):"";$("mode").value=S.mode;$("crt").checked=S.crt;
  $("gid").value=S.drive?.client||"";$("gfolder").value=S.drive?"https://drive.google.com/drive/folders/"+S.drive.folder:"";$("gout").hidden=!S.drive;$("how").open=!S.drive;$("origin").textContent=location.origin;
  loadGoogle().catch(()=>{});$("dlg").showModal()}
-function useIplayer(){keep();token++;current=null;unload();setSource("iplayer");if($("dlg").open)$("dlg").close();misses=0;power()}
-$("ipuse").onclick=useIplayer;
-function useYouTube(){keep();token++;current=null;unload();setSource("youtube");if($("dlg").open)$("dlg").close();misses=0;power()}
-$("ytuse").onclick=useYouTube;
-$("ytmore").onclick=async()=>{
- const m=$("ytmsg"),b=$("ytmore");keep();token++;const was=on;current=null;unload();b.disabled=true;m.textContent="Looking…";
- try{const n=await ytMore();m.textContent=n<0?"YouTube didn't share its list. The built-in stories still work.":n?`Added ${n} more video${n===1?"":"s"}.`:"No new videos."}catch(e){m.textContent=e.message}
- b.disabled=false;tube.classList.toggle("yt",source==="youtube");
- if(was&&source==="youtube"){on=false;static_(false);info("Who Telly","Ready");startCard();buttons()}
-};
+function useLinks(name){keep();token++;current=null;unload();setSource(name);if($("dlg").open)$("dlg").close();misses=0;power()}
+const useIplayer=()=>useLinks("iplayer"), useYouTube=()=>useLinks("youtube");
+$("ipuse").onclick=useIplayer;$("ytuse").onclick=useYouTube;
 $("gsave").onclick=()=>{
  const m=$("gmsg"), client=$("gid").value.trim(), folder=folderId($("gfolder").value);
  if(/^GOCSPX-/.test(client)){$("gid").value="";m.textContent="That's the client secret. Paste the client ID instead, which ends in apps.googleusercontent.com.";return}
@@ -772,7 +660,6 @@ $("mode").onchange=()=>{keep();S.mode=$("mode").value;store("mode",S.mode);if(on
 $("crt").onchange=()=>{S.crt=$("crt").checked;store("crt",S.crt);tube.classList.toggle("crt",S.crt)};
 
 if(source==="files"||(source==="drive"&&!S.drive))source=S.addon?"addon":"";
-if(source==="youtube")ytPlayer().catch(()=>{});
 if(source==="drive")loadGoogle().catch(()=>{});
 tube.classList.toggle("crt",S.crt);drawDial();buttons();
 startCard();
